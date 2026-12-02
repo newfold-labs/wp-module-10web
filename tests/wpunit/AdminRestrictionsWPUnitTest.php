@@ -88,6 +88,76 @@ class AdminRestrictionsWPUnitTest extends \lucatume\WPBrowser\TestCase\WPTestCas
 	}
 
 	/**
+	 * Build an AdminRestrictions instance that sees the request as a WP-CLI command.
+	 *
+	 * @return AdminRestrictions
+	 */
+	private function create_cli_restrictions(): AdminRestrictions {
+		$container = new Container();
+		$container->set(
+			'plugin',
+			new Plugin(
+				array(
+					'basename' => self::BRAND_PLUGIN_BASENAME,
+				)
+			)
+		);
+
+		return new class( $container ) extends AdminRestrictions {
+			/**
+			 * Treat the request as a WP-CLI command.
+			 *
+			 * @return bool
+			 */
+			protected function is_wp_cli() {
+				return true;
+			}
+		};
+	}
+
+	/**
+	 * Outside WP-CLI, every restriction hook is registered.
+	 *
+	 * @covers ::__construct
+	 * @return void
+	 */
+	public function test_registers_admin_hooks_outside_wp_cli(): void {
+		$this->stub_theme_slugs( ThemeSupport::WVC_THEME_SLUG, ThemeSupport::WVC_THEME_SLUG );
+
+		$restrictions = $this->create_restrictions();
+
+		$this->assertNotFalse( \has_action( 'admin_menu', array( $restrictions, 'remove_admin_menus' ) ) );
+		$this->assertNotFalse( \has_action( 'admin_init', array( $restrictions, 'enforce_approved_plugins' ) ) );
+		$this->assertNotFalse( \has_action( 'admin_init', array( $restrictions, 'block_restricted_admin_pages' ) ) );
+		$this->assertNotFalse( \has_filter( 'map_meta_cap', array( $restrictions, 'restrict_capabilities' ) ) );
+		$this->assertNotFalse( \has_filter( 'option_active_plugins', array( $restrictions, 'filter_active_plugins' ) ) );
+		$this->assertNotFalse( \has_filter( 'all_plugins', array( $restrictions, 'filter_all_plugins' ) ) );
+		$this->assertNotFalse( \has_filter( 'pre_set_theme', array( $restrictions, 'prevent_theme_switch' ) ) );
+	}
+
+	/**
+	 * Under WP-CLI, the WP Admin restrictions are skipped so `wp plugin` and `wp theme`
+	 * commands (admin context since WP-CLI 3.0) are not redirected or denied. The approved
+	 * plugin filters and the theme lock still apply.
+	 *
+	 * @covers ::__construct
+	 * @return void
+	 */
+	public function test_skips_admin_hooks_under_wp_cli(): void {
+		$this->stub_theme_slugs( ThemeSupport::WVC_THEME_SLUG, ThemeSupport::WVC_THEME_SLUG );
+
+		$restrictions = $this->create_cli_restrictions();
+
+		$this->assertFalse( \has_action( 'admin_menu', array( $restrictions, 'remove_admin_menus' ) ) );
+		$this->assertFalse( \has_action( 'admin_init', array( $restrictions, 'enforce_approved_plugins' ) ) );
+		$this->assertFalse( \has_action( 'admin_init', array( $restrictions, 'block_restricted_admin_pages' ) ) );
+		$this->assertFalse( \has_filter( 'map_meta_cap', array( $restrictions, 'restrict_capabilities' ) ) );
+		$this->assertNotFalse( \has_filter( 'option_active_plugins', array( $restrictions, 'filter_active_plugins' ) ) );
+		$this->assertNotFalse( \has_filter( 'all_plugins', array( $restrictions, 'filter_all_plugins' ) ) );
+		$this->assertNotFalse( \has_filter( 'pre_set_theme', array( $restrictions, 'prevent_theme_switch' ) ) );
+	}
+
+	/**
 	 * Restrictions should stay off for non-WVC themes.
 	 *
 	 * @covers ::should_apply_restrictions

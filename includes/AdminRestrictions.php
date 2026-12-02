@@ -41,13 +41,35 @@ class AdminRestrictions {
 			return;
 		}
 
+		add_filter( 'option_active_plugins', array( $this, 'filter_active_plugins' ) );
+		add_filter( 'all_plugins', array( $this, 'filter_all_plugins' ) );
+		add_filter( 'pre_set_theme', array( $this, 'prevent_theme_switch' ), 10, 2 );
+
+		/*
+		 * The rest restricts what people can do in WP Admin. WP-CLI is run by operators who
+		 * already have shell access, so leave it alone. Since WP-CLI 3.0, `wp plugin` and
+		 * `wp theme` commands bootstrap an admin context with $pagenow set to plugins.php or
+		 * themes.php. These hooks would then redirect and exit (the command ends silently with
+		 * exit code 0) or make WordPress refuse access ("Sorry, you are not allowed to access
+		 * this page."). Unapproved plugins are still deactivated on the next WP Admin request.
+		 */
+		if ( $this->is_wp_cli() ) {
+			return;
+		}
+
 		add_action( 'admin_menu', array( $this, 'remove_admin_menus' ), 999 );
 		add_action( 'admin_init', array( $this, 'enforce_approved_plugins' ), 5 );
 		add_action( 'admin_init', array( $this, 'block_restricted_admin_pages' ) );
 		add_filter( 'map_meta_cap', array( $this, 'restrict_capabilities' ), 10, 4 );
-		add_filter( 'option_active_plugins', array( $this, 'filter_active_plugins' ) );
-		add_filter( 'all_plugins', array( $this, 'filter_all_plugins' ) );
-		add_filter( 'pre_set_theme', array( $this, 'prevent_theme_switch' ), 10, 2 );
+	}
+
+	/**
+	 * Whether the current request is a WP-CLI command.
+	 *
+	 * @return bool
+	 */
+	protected function is_wp_cli() {
+		return defined( 'WP_CLI' ) && WP_CLI;
 	}
 
 	/**
